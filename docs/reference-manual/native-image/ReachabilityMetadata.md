@@ -132,7 +132,6 @@ The _reachability-metadata.json_ configuration contains a single object with one
   "reflection":[],
   "resources":[],
   "bundles":[],
-  "serialization":[],
   "jni":[]
 }
 ```
@@ -637,14 +636,15 @@ To create a custom constructor for serialization use:
 Proxy classes can only be registered for serialization via the JSON files. 
 
 ### Serialization Metadata in JSON
-Serialization metadata is specified in the `serialization` section of _reachability-metadata.json_.
+Serialization metadata is specified in the `reflection` section of _reachability-metadata.json_.
  
 To specify a regular `serialized.Type` use 
 ```json
 {
-  "serialization": [
+  "reflection": [
     {
-      "type": "serialized.Type"
+      "type": "serialized.Type",
+      "serializable": true
     }
   ]
 }
@@ -653,10 +653,11 @@ To specify a regular `serialized.Type` use
 To specify a proxy class for serialization, use the following entry:
 ```json 
 {
-  "serialization": [
+  "reflection": [
     {
       "type": {
-        "proxy": ["FullyQualifiedInterface1", "...", "FullyQualifiedInterfaceN"]
+        "proxy": ["FullyQualifiedInterface1", "...", "FullyQualifiedInterfaceN"],
+        "serializable": true
       }
     }
   ]
@@ -695,7 +696,8 @@ See below is a sample reachability metadata configuration that you can use in _r
       "allDeclaredFields": true,
       "allPublicFields": true,
       "allDeclaredMethods": true,
-      "allPublicMethods": true
+      "allPublicMethods": true,
+      "serializable": true
     }
   ],
   "jni": [
@@ -730,11 +732,6 @@ See below is a sample reachability metadata configuration that you can use in _r
     {
       "name": "fully.qualified.bundle.name",
       "locales": ["en", "de", "other_optional_locales"]
-    }
-  ],
-  "serialization": [
-    {
-      "type": "serialized.Type"
     }
   ]
 }
