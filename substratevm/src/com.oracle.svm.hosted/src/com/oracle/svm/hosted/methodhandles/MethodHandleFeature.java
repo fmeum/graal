@@ -36,7 +36,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
@@ -119,6 +123,7 @@ public class MethodHandleFeature implements InternalFeature {
      * objects reached during the current analysis.
      */
     private Object runtimeMethodTypeInternTable;
+    private final Set<MethodType> pendingHeapMethodTypes = ConcurrentHashMap.newKeySet();
     private Method referencedKeySetAdd;
 
     private final Object heapSpeciesDataLock = new Object();
@@ -453,8 +458,22 @@ public class MethodHandleFeature implements InternalFeature {
 
     public void registerHeapMethodType(MethodType methodType) {
         assert ImageLayerBuildingSupport.lastImageBuild();
+        pendingHeapMethodTypes.add(methodType);
+    }
+
+    /**
+     * Adds the method types that became reachable since the last call to the runtime intern table.
+     * They are added in a deterministic order from a single thread since the layout of the table
+     * depends on the insertion order.
+     */
+    private void addPendingHeapMethodTypes() {
+        List<MethodType> methodTypes = new ArrayList<>(pendingHeapMethodTypes);
+        pendingHeapMethodTypes.removeAll(methodTypes);
+        methodTypes.sort(Comparator.comparing(MethodType::toMethodDescriptorString));
         try {
-            referencedKeySetAdd.invoke(runtimeMethodTypeInternTable, methodType);
+            for (MethodType methodType : methodTypes) {
+                referencedKeySetAdd.invoke(runtimeMethodTypeInternTable, methodType);
+            }
         } catch (ReflectiveOperationException e) {
             throw VMError.shouldNotReachHere(e);
         }
@@ -522,6 +541,7 @@ public class MethodHandleFeature implements InternalFeature {
         access.rescanRoot(typedAccessors, reason);
         access.rescanRoot(typedCollectors, reason);
         if (ImageLayerBuildingSupport.lastImageBuild()) {
+            addPendingHeapMethodTypes();
             access.rescanObject(runtimeMethodTypeInternTable, reason);
         }
         if (numTypes != access.getUniverse().getTypes().size()) {
@@ -565,5 +585,6 @@ public class MethodHandleFeature implements InternalFeature {
     @Override
     public void afterAnalysis(AfterAnalysisAccess access) {
         assert MethodHandleInvokerRenamingSubstitutionProcessor.singleton().checkAllTypeNames();
+        VMError.guarantee(pendingHeapMethodTypes.isEmpty(), "Method types became reachable after the last analysis iteration: %s", pendingHeapMethodTypes);
     }
 }

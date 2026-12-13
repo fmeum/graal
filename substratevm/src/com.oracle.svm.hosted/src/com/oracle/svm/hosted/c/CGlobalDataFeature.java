@@ -437,13 +437,19 @@ public class CGlobalDataFeature implements InternalFeature {
          */
         totalSize = map.entrySet().stream()
                         .map(entry -> assignCGlobalDataSize(entry, wordSize))
-                        .sorted(Comparator.comparing(CGlobalDataInfo::getSize))
+                        /* Break ties by a stable key since the map is filled concurrently. */
+                        .sorted(Comparator.comparing(CGlobalDataInfo::getSize).thenComparing(CGlobalDataFeature::layoutKey))
                         .reduce(0, (currentOffset, info) -> {
                             info.assignOffset(currentOffset);
                             int nextOffset = currentOffset + info.getSize();
                             return NumUtil.roundUp(nextOffset, wordSize); // align
                         }, Integer::sum);
         assert isLaidOut();
+    }
+
+    private static String layoutKey(CGlobalDataInfo info) {
+        CGlobalDataImpl<?> data = info.getData();
+        return data.symbolName != null ? data.symbolName : String.valueOf(data.codeLocation);
     }
 
     public int getSize() {

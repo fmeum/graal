@@ -792,4 +792,10 @@ public class HostedUniverse implements Universe {
      */
     static final Comparator<HostedField> FIELD_COMPARATOR_RELAXED = Comparator.comparing(HostedField::getJavaKind).reversed();
 
+    /**
+     * Like {@link #FIELD_COMPARATOR_RELAXED}, but orders fields of the same kind by name, for
+     * fields that do not come in an order from the hosting VM.
+     */
+    static final Comparator<HostedField> FIELD_COMPARATOR_DETERMINISTIC = FIELD_COMPARATOR_RELAXED.thenComparing(f -> f.format("%H.%n"));
+
 }
