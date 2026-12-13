@@ -55,7 +55,11 @@ class MachORelocationElement extends MachOObjectFile.LinkEditElement {
 
     private static int compareSectionThenOffset(MachORelocationInfo p, MachORelocationInfo q) {
         if (!p.getRelocatedSection().equals(q.getRelocatedSection())) {
-            return p.getRelocatedSection().hashCode() - q.getRelocatedSection().hashCode();
+            /*
+             * Unlike identity hash codes, element names are unique, so relocations of different
+             * sections never compare as equal.
+             */
+            return p.getRelocatedSection().getName().compareTo(q.getRelocatedSection().getName());
         }
         if (p.getOffset() != q.getOffset()) {
             return Math.toIntExact(p.getOffset() - q.getOffset());
