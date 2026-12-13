@@ -64,6 +64,12 @@ public abstract class ImageHeapConstant implements JavaConstant, TypedConstant, 
 
     private static final AtomicInteger currentId = new AtomicInteger(1);
 
+    /**
+     * The seed and the number of identity hash codes generated so far for constants without a
+     * backing hosted object that are created in {@link #runWithDeterministicIdentityHashCodes}.
+     */
+    private static final ThreadLocal<int[]> identityHashCodeState = new ThreadLocal<>();
+
     public static final VarHandle isReachableHandle = ReflectionUtil.unreflectField(ConstantData.class, "isReachable", MethodHandles.lookup());
     public static final VarHandle originHandle = ReflectionUtil.unreflectField(ConstantData.class, "origin", MethodHandles.lookup());
 
@@ -123,13 +129,7 @@ public abstract class ImageHeapConstant implements JavaConstant, TypedConstant, 
 
             if (hostedObject == null) {
                 if (identityHashCode == -1) {
-                    /*
-                     * No backing object in the heap of the image builder VM. We want a "virtual"
-                     * identity hash code that has the same properties as the image builder VM, so
-                     * we use the identity hash code of a new and otherwise unused object in the
-                     * image builder VM.
-                     */
-                    this.identityHashCode = System.identityHashCode(new Object());
+                    this.identityHashCode = newIdentityHashCode();
                 } else {
                     this.identityHashCode = identityHashCode;
                 }
@@ -144,6 +144,43 @@ public abstract class ImageHeapConstant implements JavaConstant, TypedConstant, 
         public int hashCode() {
             return hostedObject != null ? hostedObject.hashCode() : super.hashCode();
         }
+    }
+
+    /**
+     * Runs {@code action} so that the identity hash codes of the constants without a backing hosted
+     * object that it creates on the current thread are derived from {@code seed} and the order in
+     * which they are created. This makes them reproducible if the action is deterministic, such as
+     * the simulation of a class initializer.
+     */
+    public static void runWithDeterministicIdentityHashCodes(String seed, Runnable action) {
+        int[] previousState = identityHashCodeState.get();
+        identityHashCodeState.set(new int[]{seed.hashCode(), 0});
+        try {
+            action.run();
+        } finally {
+            identityHashCodeState.set(previousState);
+        }
+    }
+
+    private static int newIdentityHashCode() {
+        int[] state = identityHashCodeState.get();
+        if (state == null) {
+            /*
+             * No backing object in the heap of the image builder VM. We want a "virtual" identity
+             * hash code that has the same properties as the image builder VM, so we use the
+             * identity hash code of a new and otherwise unused object in the image builder VM.
+             */
+            return System.identityHashCode(new Object());
+        }
+        int hash = state[0] * 31 + state[1]++;
+        hash ^= hash >>> 16;
+        hash *= 0x85ebca6b;
+        hash ^= hash >>> 13;
+        hash *= 0xc2b2ae35;
+        hash ^= hash >>> 16;
+        /* Like the image builder VM, produce non-zero 31-bit identity hash codes. */
+        hash &= Integer.MAX_VALUE;
+        return hash == 0 ? 1 : hash;
     }
 
     protected final ConstantData constantData;

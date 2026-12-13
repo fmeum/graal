@@ -126,7 +126,12 @@ public class SimulateClassInitializerGraphDecoder extends InlineBeforeAnalysisGr
             currentStaticFields.put(field, initialValue);
             isStaticFinalFieldInitializedStates.put(field, Boolean.FALSE);
         }
-        super.decode(classInitializer);
+        /*
+         * Objects allocated by the simulation have no backing object in the image builder VM, so
+         * derive their identity hash codes from the class to keep them independent of the order in
+         * which class initializers are simulated.
+         */
+        ImageHeapConstant.runWithDeterministicIdentityHashCodes(classInitializer.getDeclaringClass().toJavaName(true), () -> super.decode(classInitializer));
     }
 
     @Override
