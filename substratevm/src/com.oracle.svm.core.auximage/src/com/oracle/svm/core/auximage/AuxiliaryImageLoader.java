@@ -26,7 +26,7 @@ package com.oracle.svm.core.auximage;
 
 import static com.oracle.svm.shared.Uninterruptible.CALLED_FROM_UNINTERRUPTIBLE_CODE;
 
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.UUID;
 
 import org.graalvm.nativeimage.Isolates.CreateIsolateParameters;
 import org.graalvm.nativeimage.c.type.CTypeConversion;
@@ -73,11 +73,10 @@ public final class AuxiliaryImageLoader {
     private static final CGlobalData<WordPointer> primaryImageId = CGlobalDataFactory.createWord(generatePrimaryImageId());
 
     private static WordBase generatePrimaryImageId() {
-        long value;
-        do {
-            value = ThreadLocalRandom.current().nextLong();
-        } while (value == 0);
-        return Word.signed(value);
+        /* Derived from the image build ID instead of randomly to keep the image reproducible. */
+        UUID buildId = SubstrateOptions.getImageBuildID();
+        long value = buildId.getMostSignificantBits() ^ buildId.getLeastSignificantBits();
+        return Word.signed(value == 0 ? 1 : value);
     }
 
     /** The primary image's identifier, non-zero and reasonably unique for safety checks. */

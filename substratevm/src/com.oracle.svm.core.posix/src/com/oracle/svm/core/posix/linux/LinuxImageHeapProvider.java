@@ -48,8 +48,6 @@ import static com.oracle.svm.shared.util.UnsignedUtils.roundUp;
 import static org.graalvm.word.impl.Word.signed;
 import static org.graalvm.word.impl.Word.unsigned;
 
-import java.util.concurrent.ThreadLocalRandom;
-
 import org.graalvm.nativeimage.ImageSingletons;
 import org.graalvm.nativeimage.StackValue;
 import org.graalvm.nativeimage.c.type.CCharPointer;
@@ -110,8 +108,11 @@ import jdk.graal.compiler.nodes.PauseNode;
  */
 @SingletonTraits(access = AllAccess.class, layeredCallbacks = SingleLayer.class, layeredInstallationKind = InitialLayerOnly.class)
 public class LinuxImageHeapProvider extends AbstractImageHeapProvider {
-    /** Magic value to verify that a located image file matches our loaded image. */
-    public static final CGlobalData<Pointer> MAGIC = CGlobalDataFactory.createWord(Word.<Word> signed(ThreadLocalRandom.current().nextLong()));
+    /**
+     * Magic value to verify that a located image file matches our loaded image. Derived from the
+     * image build ID instead of randomly to keep the image reproducible.
+     */
+    public static final CGlobalData<Pointer> MAGIC = CGlobalDataFactory.createWord(Word.<Word> signed(SubstrateOptions.getImageBuildID().getLeastSignificantBits()));
 
     private static final CGlobalData<CCharPointer> PROC_SELF_MAPS = CGlobalDataFactory.createCString("/proc/self/maps");
 
