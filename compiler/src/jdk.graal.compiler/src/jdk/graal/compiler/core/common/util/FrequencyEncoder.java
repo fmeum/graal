@@ -25,6 +25,7 @@
 package jdk.graal.compiler.core.common.util;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -55,6 +56,11 @@ public class FrequencyEncoder<T> {
     }
 
     protected final EconomicMap<T, Entry<T>> map;
+    /**
+     * Orders objects with the same frequency, or {@code null} to keep the order in which they were
+     * added.
+     */
+    protected final Comparator<? super T> tieBreaker;
     protected boolean containsNull;
     protected boolean encoded;
 
@@ -62,26 +68,36 @@ public class FrequencyEncoder<T> {
      * Creates an encoder that uses object identity.
      */
     public static <T> FrequencyEncoder<T> createIdentityEncoder() {
-        return new FrequencyEncoder<>(EconomicMap.create(Equivalence.IDENTITY_WITH_SYSTEM_HASHCODE));
+        return new FrequencyEncoder<>(EconomicMap.create(Equivalence.IDENTITY_WITH_SYSTEM_HASHCODE), null);
     }
 
     /**
      * Creates an encoder that uses {@link Object#equals(Object) object equality}.
      */
     public static <T> FrequencyEncoder<T> createEqualityEncoder() {
-        return new FrequencyEncoder<>(EconomicMap.create(Equivalence.DEFAULT));
+        return new FrequencyEncoder<>(EconomicMap.create(Equivalence.DEFAULT), null);
+    }
+
+    /**
+     * Creates an encoder that uses {@link Object#equals(Object) object equality} and orders objects
+     * with the same frequency with {@code tieBreaker}, so that the encoding does not depend on the
+     * order in which objects are added.
+     */
+    public static <T> FrequencyEncoder<T> createEqualityEncoder(Comparator<? super T> tieBreaker) {
+        return new FrequencyEncoder<>(EconomicMap.create(Equivalence.DEFAULT), tieBreaker);
     }
 
     /*
      * Creates an encoder that uses {@link Object#equals(Object)} object equality and calls the
      * provided verifier before adding an element.
      */
-    public static <T> FrequencyEncoder<T> createVerifyingEqualityEncoder(Consumer<T> verifier) {
-        return new VerifyingFrequencyEncoder<>(EconomicMap.create(Equivalence.DEFAULT), verifier);
+    public static <T> FrequencyEncoder<T> createVerifyingEqualityEncoder(Consumer<T> verifier, Comparator<? super T> tieBreaker) {
+        return new VerifyingFrequencyEncoder<>(EconomicMap.create(Equivalence.DEFAULT), verifier, tieBreaker);
     }
 
-    protected FrequencyEncoder(EconomicMap<T, Entry<T>> map) {
+    protected FrequencyEncoder(EconomicMap<T, Entry<T>> map, Comparator<? super T> tieBreaker) {
         this.map = map;
+        this.tieBreaker = tieBreaker;
     }
 
     /**
@@ -151,7 +167,10 @@ public class FrequencyEncoder<T> {
         for (Entry<T> value : map.getValues()) {
             sortedEntries.add(value);
         }
-        sortedEntries.sort((e1, e2) -> -Integer.compare(e1.frequency, e2.frequency));
+        sortedEntries.sort((e1, e2) -> {
+            int result = -Integer.compare(e1.frequency, e2.frequency);
+            return result != 0 || tieBreaker == null ? result : tieBreaker.compare(e1.object, e2.object);
+        });
 
         int offset = 0;
         if (containsNull) {
@@ -172,8 +191,8 @@ public class FrequencyEncoder<T> {
     static class VerifyingFrequencyEncoder<T> extends FrequencyEncoder<T> {
         private final Consumer<T> verifier;
 
-        VerifyingFrequencyEncoder(EconomicMap<T, Entry<T>> map, Consumer<T> verifier) {
-            super(map);
+        VerifyingFrequencyEncoder(EconomicMap<T, Entry<T>> map, Consumer<T> verifier, Comparator<? super T> tieBreaker) {
+            super(map, tieBreaker);
             this.verifier = verifier;
         }
 

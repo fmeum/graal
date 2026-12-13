@@ -259,7 +259,7 @@ public class RuntimeCodeInstaller extends AbstractRuntimeCodeInstaller {
 
     private void createCodeChunkInfos(CodeInfo runtimeMethodInfo, ReferenceAdjuster adjuster) {
         CodeInfoEncoder codeInfoEncoder = new CodeInfoEncoder(new RuntimeFrameInfoCustomization(), new CodeInfoEncoder.Encoders(false, _ -> {
-        }, false));
+        }, null, false));
         codeInfoEncoder.addMethod(method, compilation, 0, compilation.getTargetCodeSize());
 
         Runnable noop = () -> {

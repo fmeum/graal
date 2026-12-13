@@ -73,7 +73,7 @@ public class FrameInfoDecoderTest {
     }
 
     private static FrameInfoQueryResult decode(int virtualObjectCount, FrameInfoDecoder.ValueInfoAllocator allocator) {
-        CodeInfoEncoder.Encoders encoders = new CodeInfoEncoder.Encoders(false, null, false);
+        CodeInfoEncoder.Encoders encoders = new CodeInfoEncoder.Encoders(false, null, null, false);
         JavaConstant hub = FrameInfoDecoder.SubstrateConstantAccess.forObject(Object.class, false);
         encoders.objectConstants.addObject(hub);
         JavaConstant[] objectConstants = encoders.objectConstants.encodeAll(new JavaConstant[1]);

@@ -27,6 +27,7 @@ package com.oracle.svm.core.code;
 import static com.oracle.svm.shared.util.VMError.shouldNotReachHereUnexpectedInput;
 
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -318,7 +319,11 @@ public class CodeInfoEncoder {
         private final FrequencyEncoder<Member> methods;
         private Member[] encodedMethods;
 
-        public Encoders(boolean imageCode, Consumer<Class<?>> classVerifier, boolean forceEncodeAllMethodMetadata) {
+        /**
+         * @param classOrder orders classes that are used equally often, or {@code null} to keep the
+         *            order in which they are added
+         */
+        public Encoders(boolean imageCode, Consumer<Class<?>> classVerifier, Comparator<Class<?>> classOrder, boolean forceEncodeAllMethodMetadata) {
             this.objectConstants = FrequencyEncoder.createEqualityEncoder();
 
             /*
@@ -327,10 +332,14 @@ public class CodeInfoEncoder {
              * metadata for later installation.
              */
             assert SubstrateUtil.HOSTED || !imageCode : "Image code metadata can only be encoded during image building.";
-            this.classes = imageCode ? FrequencyEncoder.createVerifyingEqualityEncoder(classVerifier) : null;
-            this.memberNames = imageCode ? FrequencyEncoder.createEqualityEncoder() : null;
-            this.methods = imageCode ? FrequencyEncoder.createEqualityEncoder() : null;
-            this.otherStrings = imageCode ? FrequencyEncoder.createEqualityEncoder() : null;
+            /*
+             * Objects are added in an order that depends on concurrently filled maps, so order
+             * objects of the same frequency by their names to make the encoding deterministic.
+             */
+            this.classes = imageCode ? FrequencyEncoder.createVerifyingEqualityEncoder(classVerifier, classOrder) : null;
+            this.memberNames = imageCode ? FrequencyEncoder.createEqualityEncoder(Comparator.naturalOrder()) : null;
+            this.methods = imageCode ? FrequencyEncoder.createEqualityEncoder(Comparator.comparing(Member::toString)) : null;
+            this.otherStrings = imageCode ? FrequencyEncoder.createEqualityEncoder(Comparator.naturalOrder()) : null;
             if (imageCode) {
                 // Ensure that a method id of 0 always means invalid/null.
                 this.methods.addObject(null);

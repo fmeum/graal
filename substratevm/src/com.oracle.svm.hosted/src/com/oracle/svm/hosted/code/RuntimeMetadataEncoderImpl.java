@@ -289,8 +289,8 @@ public class RuntimeMetadataEncoderImpl implements RuntimeMetadataEncoder {
                 }
             }
         }
-        /* Add non-reflection metadata to the end of the list */
-        orderedElements.addAll(metadata.values());
+        /* Add non-reflection metadata to the end of the list, in a fixed order. */
+        metadata.entrySet().stream().sorted(Comparator.comparing(e -> String.valueOf(e.getKey()))).forEachOrdered(e -> orderedElements.add(e.getValue()));
         orderedElements.addAll(trailingElements);
         return orderedElements;
     }
