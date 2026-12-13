@@ -24,18 +24,27 @@
  */
 package com.oracle.svm.core.heap;
 
+import org.graalvm.nativeimage.Platform;
+import org.graalvm.nativeimage.Platforms;
+
+import com.oracle.svm.guest.staging.core.heap.UnknownPrimitiveField;
+import com.oracle.svm.shared.BuildPhaseProvider.ReadyForCompilation;
 import com.oracle.svm.shared.Uninterruptible;
 import com.oracle.svm.core.thread.VMOperation;
 import com.oracle.svm.core.thread.VMOperation.SystemEffect;
 
 public final class VMOperationInfo {
     private final Class<? extends VMOperation> clazz;
-    private final int id;
+    /**
+     * Operations are registered concurrently, so the ids are assigned in a fixed order once all
+     * operations are known, see {@link VMOperationInfos#cacheNames()}.
+     */
+    @UnknownPrimitiveField(availability = ReadyForCompilation.class) //
+    private int id = -1;
     private final String name;
     private final SystemEffect systemEffect;
 
-    VMOperationInfo(int id, Class<? extends VMOperation> clazz, String name, SystemEffect systemEffect) {
-        this.id = id;
+    VMOperationInfo(Class<? extends VMOperation> clazz, String name, SystemEffect systemEffect) {
         this.clazz = clazz;
         this.name = name;
         this.systemEffect = systemEffect;
@@ -44,6 +53,11 @@ public final class VMOperationInfo {
     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
     public int getId() {
         return id;
+    }
+
+    @Platforms(Platform.HOSTED_ONLY.class)
+    void setId(int id) {
+        this.id = id;
     }
 
     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)

@@ -24,7 +24,10 @@
  */
 package com.oracle.svm.core.heap;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map.Entry;
 import java.util.Objects;
 
@@ -75,9 +78,7 @@ public final class VMOperationInfos {
             VMOperationKey key = new VMOperationKey(clazz, name);
             VMOperationInfo result = hostedMap.get(key);
             if (result == null) {
-                // Generate a unique id per (clazz, name) tuple.
-                int id = hostedMap.size();
-                result = new VMOperationInfo(id, clazz, name, systemEffect);
+                result = new VMOperationInfo(clazz, name, systemEffect);
                 hostedMap.put(key, result);
             }
             return result;
@@ -86,9 +87,13 @@ public final class VMOperationInfos {
 
     @Platforms(Platform.HOSTED_ONLY.class)
     public static void cacheNames() {
-        names = new String[hostedMap.size()];
-        for (Entry<VMOperationKey, VMOperationInfo> entry : hostedMap.entrySet()) {
-            names[entry.getValue().getId()] = entry.getKey().getName();
+        /* Generate a unique id per (clazz, name) tuple, independent of the registration order. */
+        List<Entry<VMOperationKey, VMOperationInfo>> entries = new ArrayList<>(hostedMap.entrySet());
+        entries.sort(Comparator.comparing((Entry<VMOperationKey, VMOperationInfo> e) -> e.getKey().clazz.getName()).thenComparing(e -> e.getKey().getName()));
+        names = new String[entries.size()];
+        for (int id = 0; id < entries.size(); id++) {
+            entries.get(id).getValue().setId(id);
+            names[id] = entries.get(id).getKey().getName();
         }
     }
 
