@@ -27,6 +27,7 @@ package com.oracle.svm.hosted.jdk;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -111,6 +112,7 @@ public class HostedClassLoaderPackageManagement {
     private final Set<String> priorBootPackageNames;
 
     private final ConcurrentMap<ClassLoader, ConcurrentHashMap<String, Package>> registeredPackages = new ConcurrentHashMap<>();
+    private final ConcurrentMap<ClassLoader, ConcurrentHashMap<String, Package>> orderedPackages = new ConcurrentHashMap<>();
 
     private ClassLoader appClassLoader;
     private CrossLayerConstantRegistry registry;
@@ -261,7 +263,19 @@ public class HostedClassLoaderPackageManagement {
         VMError.guarantee(BuildPhaseProvider.isAnalysisFinished(), "Packages are stable only after analysis.");
         VMError.guarantee(ImageLayerBuildingSupport.firstImageBuild(), "All classloaders should be transformed in the first layer %s", classLoader);
 
-        return registeredPackages.get(classLoader);
+        /*
+         * The packages are registered concurrently during analysis, and the layout of a
+         * ConcurrentHashMap depends on the insertion order. Install a copy filled in a fixed order.
+         */
+        return orderedPackages.computeIfAbsent(classLoader, loader -> {
+            ConcurrentHashMap<String, Package> packages = registeredPackages.get(loader);
+            if (packages == null) {
+                return null;
+            }
+            ConcurrentHashMap<String, Package> ordered = new ConcurrentHashMap<>(packages.size());
+            packages.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEachOrdered(e -> ordered.put(e.getKey(), e.getValue()));
+            return ordered;
+        });
     }
 
     /**

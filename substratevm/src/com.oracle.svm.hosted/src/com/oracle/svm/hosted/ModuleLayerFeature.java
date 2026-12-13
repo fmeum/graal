@@ -906,6 +906,9 @@ public class ModuleLayerFeature implements InternalFeature {
         return !ImageLayerBuildingSupport.buildingImageLayer() && !SubstrateOptions.SharedLibrary.getValue();
     }
 
+    private static final Comparator<Module> MODULE_ORDER = Comparator.comparing((Module m) -> String.valueOf(m.getName()))
+                    .thenComparing(m -> m.getClassLoader() == null ? "" : m.getClassLoader().getClass().getName() + "/" + m.getClassLoader().getName());
+
     private final class ModuleLayerFeatureUtils {
         private final Map<ClassLoader, Map<String, Module>> runtimeModules;
         private final ImageClassLoader imageClassLoader;
@@ -1352,9 +1355,13 @@ public class ModuleLayerFeature implements InternalFeature {
                 return packages;
             }
             Map<String, Set<Module>> compactPackages = new HashMap<>(packages.size());
-            for (Map.Entry<String, Set<Module>> entry : packages.entrySet()) {
-                compactPackages.put(entry.getKey(), Set.copyOf(entry.getValue()));
-            }
+            /*
+             * The packages and modules can be added in a nondeterministic order, e.g., for the
+             * modules of dynamic proxies. Insert them in a fixed order since the layout of the maps
+             * and sets depends on the insertion order.
+             */
+            packages.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEachOrdered(entry -> compactPackages.put(entry.getKey(),
+                            Set.copyOf(entry.getValue().stream().sorted(MODULE_ORDER).toList())));
             return compactPackages;
         }
 
@@ -1406,8 +1413,12 @@ public class ModuleLayerFeature implements InternalFeature {
         @SuppressWarnings("unchecked")
         void addReads(AfterAnalysisAccessImpl accessImpl, Module module, Module other) throws IllegalAccessException {
             Set<Module> oldReads = (Set<Module>) moduleReadsField.get(module);
-            Set<Module> reads = oldReads == null ? new HashSet<>(1) : new HashSet<>(oldReads); // noEconomicSet(streaming)
-            reads.add(other == null ? allUnnamedModule : other);
+            List<Module> allReads = new ArrayList<>(oldReads == null ? Set.of() : oldReads);
+            allReads.add(other == null ? allUnnamedModule : other);
+            /* The order of the calls is not deterministic, so insert in a fixed order. */
+            allReads.sort(MODULE_ORDER);
+            Set<Module> reads = new HashSet<>(allReads.size()); // noEconomicSet(streaming)
+            reads.addAll(allReads);
             moduleReadsField.set(module, reads);
             accessImpl.rescanField(module, moduleReadsField, scanReason);
         }

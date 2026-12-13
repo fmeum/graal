@@ -24,6 +24,9 @@
  */
 package com.oracle.svm.guest.staging.util;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 import org.graalvm.collections.EconomicMap;
@@ -105,10 +108,25 @@ public final class DeferredKeyMap<H, R, V> {
     @Platforms(Platform.HOSTED_ONLY.class)
     public void seal() {
         VMError.guarantee(hostedMap != null && runtimeMap == null, "The map should only be sealed once");
-        runtimeMap = EconomicMap.create();
+        /*
+         * The hosted map can be filled concurrently, so insert the entries in an order that only
+         * depends on the keys to make the layout of the runtime map deterministic.
+         */
+        List<R> keys = new ArrayList<>();
+        EconomicMap<R, V> unordered = EconomicMap.create();
         MapCursor<H, V> cursor = hostedMap.getEntries();
         while (cursor.advance()) {
-            runtimeMap.put(runtimeKeyConverter.apply(cursor.getKey()), cursor.getValue());
+            R key = runtimeKeyConverter.apply(cursor.getKey());
+            keys.add(key);
+            unordered.put(key, cursor.getValue());
+        }
+        keys.sort((a, b) -> {
+            int result = Integer.compare(Objects.hashCode(a), Objects.hashCode(b));
+            return result != 0 ? result : String.valueOf(a).compareTo(String.valueOf(b));
+        });
+        runtimeMap = EconomicMap.create();
+        for (R key : keys) {
+            runtimeMap.put(key, unordered.get(key));
         }
         hostedMap = null;
         runtimeKeyConverter = null;

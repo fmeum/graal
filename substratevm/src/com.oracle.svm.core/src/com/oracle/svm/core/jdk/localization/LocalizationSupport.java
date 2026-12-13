@@ -58,6 +58,7 @@ import org.graalvm.nativeimage.impl.RuntimeResourceSupport;
 import com.oracle.svm.core.ClassLoaderSupport;
 import com.oracle.svm.core.jdk.Resources;
 import com.oracle.svm.core.metadata.MetadataTracer;
+import com.oracle.svm.core.util.HostedStringDeduplication;
 import com.oracle.svm.guest.staging.configure.RuntimeDynamicAccessMetadata;
 import com.oracle.svm.guest.staging.util.ImageHeapMap;
 import com.oracle.svm.shared.singletons.MultiLayeredImageSingleton;
@@ -317,7 +318,9 @@ public class LocalizationSupport {
     }
 
     @Platforms(Platform.HOSTED_ONLY.class)
-    public void registerBundleLookup(AccessCondition condition, String baseName, boolean preserved) {
+    public void registerBundleLookup(AccessCondition condition, String bundleName, boolean preserved) {
+        /* Use a canonical copy, see ClassRegistries.addKnownClassName. */
+        String baseName = HostedStringDeduplication.singleton().deduplicate(bundleName, true);
         RuntimeDynamicAccessMetadata current = registeredBundles.get(baseName);
         boolean newPreserved = preserved || current != null && current.isPreserved();
         registeredBundles.put(baseName, RuntimeDynamicAccessMetadata.addCondition(current, condition, true).withPreserved(newPreserved));

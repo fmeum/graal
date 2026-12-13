@@ -52,6 +52,8 @@ import com.oracle.svm.core.jdk.Target_java_lang_ClassLoader;
 import com.oracle.svm.guest.staging.log.Log;
 import com.oracle.svm.core.metadata.MetadataTracer;
 import com.oracle.svm.core.reflect.MissingReflectionRegistrationUtils;
+import com.oracle.svm.core.util.HostedStringDeduplication;
+import com.oracle.svm.guest.staging.util.ImageHeapMap;
 import com.oracle.svm.espresso.classfile.JavaVersion;
 import com.oracle.svm.espresso.classfile.ParsingContext;
 import com.oracle.svm.espresso.classfile.descriptors.ByteSequence;
@@ -151,7 +153,8 @@ public final class ClassRegistries implements ParsingContext {
             bootRegistry = new AOTClassRegistry(null);
         }
         buildTimeRegistries = new ConcurrentHashMap<>();
-        knownClassNames = EconomicMap.create();
+        /* Filled concurrently during analysis, so its run-time order needs to be fixed up. */
+        knownClassNames = ImageHeapMap.createNonLayeredMap();
     }
 
     public static ClassRegistries currentLayer() {
@@ -579,7 +582,12 @@ public final class ClassRegistries implements ParsingContext {
     }
 
     @Platforms(Platform.HOSTED_ONLY.class)
-    public static void addKnownClassName(AccessCondition condition, String typeName, Throwable exception, boolean preserved) {
+    public static void addKnownClassName(AccessCondition condition, String className, Throwable exception, boolean preserved) {
+        /*
+         * Callers can pass different but equal strings, and the map keeps the first one. Use a
+         * canonical copy so that which string ends up in the image does not depend on the order.
+         */
+        String typeName = HostedStringDeduplication.singleton().deduplicate(className, true);
         var knownClassNamesMap = currentLayer().knownClassNames;
         synchronized (knownClassNamesMap) {
             Object cond = knownClassNamesMap.get(typeName);

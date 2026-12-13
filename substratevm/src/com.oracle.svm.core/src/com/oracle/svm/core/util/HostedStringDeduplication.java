@@ -82,24 +82,20 @@ public class HostedStringDeduplication {
         if (s == null) {
             return null;
         }
-        String lookup;
-        if (isInternedString(s)) {
-            if (unintern) {
-                /* Make a non-interned copy of the original interned string. */
-                lookup = new String(s);
-            } else {
-                /*
-                 * Do not process interned strings because the result might not be interned, i.e.,
-                 * the de-duplication could "de-intern" the argument.
-                 */
-                return s;
-            }
-        } else {
-            lookup = s;
+        if (!unintern && isInternedString(s)) {
+            /*
+             * Do not process interned strings because the result might not be interned, i.e., the
+             * de-duplication could "de-intern" the argument.
+             */
+            return s;
         }
-
-        String previous = deduplicatedStrings.putIfAbsent(lookup, lookup);
-        String result = previous != null ? previous : lookup;
+        /*
+         * The first caller to de-duplicate a string determines the result, and callers pass both
+         * interned and non-interned strings that may also be reachable in other ways. The result
+         * is a copy that does not share its object or its value array with any argument, so that
+         * the image heap does not depend on which caller came first.
+         */
+        String result = deduplicatedStrings.computeIfAbsent(s, text -> new String(text.toCharArray()));
 
         assert !isInternedString(result);
         return result;
