@@ -64,6 +64,7 @@ import com.oracle.svm.shared.util.SubstrateUtil;
 import jdk.graal.compiler.api.directives.GraalDirectives;
 import jdk.graal.compiler.core.common.SuppressFBWarnings;
 import jdk.graal.compiler.replacements.ReplacementsUtil;
+import jdk.internal.misc.Unsafe;
 
 /**
  * Implements operations on {@linkplain Target_java_lang_Thread Java threads}, which are on a higher
@@ -121,6 +122,24 @@ public final class JavaThreads {
     }
 
     private JavaThreads() {
+    }
+
+    /**
+     * Gives a thread that is created during the image build a fixed id instead of the next id of
+     * the image builder, which depends on how many threads the image builder has started before.
+     * Must be called before the thread is used, in particular before its identity hash code is
+     * computed.
+     */
+    @Platforms(Platform.HOSTED_ONLY.class)
+    public static void setHostedThreadId(Thread thread, long id) {
+        Unsafe unsafe = Unsafe.getUnsafe();
+        unsafe.putLong(thread, unsafe.objectFieldOffset(Thread.class, "tid"), id);
+    }
+
+    /** The id of the primordial thread, which is the id of the main thread of the image. */
+    @Platforms(Platform.HOSTED_ONLY.class)
+    public static long primordialThreadId() {
+        return ReflectionUtil.readStaticField(Thread.class, "PRIMORDIAL_TID");
     }
 
     @SuppressFBWarnings(value = "BC", justification = "Cast for @TargetClass")
