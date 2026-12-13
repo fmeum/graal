@@ -41,6 +41,7 @@ import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -86,6 +87,7 @@ import com.oracle.svm.shared.singletons.traits.SingletonLayeredCallbacks;
 import com.oracle.svm.shared.singletons.traits.SingletonLayeredCallbacksSupplier;
 import com.oracle.svm.shared.singletons.traits.SingletonTraits;
 import com.oracle.svm.shared.util.LogUtils;
+import com.oracle.svm.shared.util.ReflectionUtil;
 import com.oracle.svm.shared.util.VMError;
 import com.oracle.svm.util.GuestAccess;
 import com.oracle.svm.util.JVMCIRuntimeClassInitializationSupport;
@@ -350,6 +352,14 @@ public class LocalizationFeature implements InternalFeature {
     public void beforeAnalysis(BeforeAnalysisAccess a) {
         var access = (BeforeAnalysisAccessImpl) a;
         analysisAccess = access;
+        /*
+         * These lookup caches contain whatever lookups happened to run during the image build, in
+         * an order that depends on thread scheduling, so do not put their contents into the image.
+         */
+        Map<?, ?> emptyCandidatesMap = new ConcurrentHashMap<>();
+        a.registerFieldValueTransformer(ReflectionUtil.lookupField(LocaleData.class, "CANDIDATES_MAP"), (receiver, originalValue) -> emptyCandidatesMap);
+        Map<?, ?> emptyAdapterCache = new ConcurrentHashMap<>();
+        a.registerFieldValueTransformer(ReflectionUtil.lookupField(LocaleProviderAdapter.class, "adapterCache"), (receiver, originalValue) -> emptyAdapterCache);
         addResourceBundles();
         if (substituteLoadLookup) {
             /* Directly constructed bundles need no explicit resource bundle registration. */

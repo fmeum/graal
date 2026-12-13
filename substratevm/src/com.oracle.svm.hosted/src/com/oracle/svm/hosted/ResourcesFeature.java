@@ -519,6 +519,8 @@ public class ResourcesFeature implements InternalFeature {
         ImageSingletons.add(RuntimeResourceSupport.class, resourcesRegistry);
         EmbeddedResourcesInfo embeddedResourcesInfo = new EmbeddedResourcesInfo(collectEmbeddedResourcesInfo());
         ImageSingletons.add(EmbeddedResourcesInfo.class, embeddedResourcesInfo);
+        ClassInitializationSupport.singleton().initializeAtRunTime("com.oracle.svm.core.jdk.resources.NativeImageResourceFileSystem$IndexNode$CachedKey",
+                        "the hash code of its thread local depends on thread scheduling during the image build");
     }
 
     private static ResourcesRegistryImpl resourceRegistryImpl() {

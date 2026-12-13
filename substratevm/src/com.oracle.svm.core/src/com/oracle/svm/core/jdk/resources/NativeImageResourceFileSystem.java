@@ -1232,7 +1232,13 @@ public class NativeImageResourceFileSystem extends FileSystem {
 
     private static class IndexNode {
 
-        private static final ThreadLocal<IndexNode> cachedKey = new ThreadLocal<>();
+        /**
+         * Initialized at run time because the hash code of a thread local depends on how many
+         * thread locals were created before it, which is not deterministic during an image build.
+         */
+        static final class CachedKey {
+            static final ThreadLocal<IndexNode> INSTANCE = new ThreadLocal<>();
+        }
 
         byte[] name;
         int hashcode;
@@ -1256,10 +1262,10 @@ public class NativeImageResourceFileSystem extends FileSystem {
         }
 
         static IndexNode keyOf(byte[] n) {
-            IndexNode key = cachedKey.get();
+            IndexNode key = CachedKey.INSTANCE.get();
             if (key == null) {
                 key = new IndexNode(n);
-                cachedKey.set(key);
+                CachedKey.INSTANCE.set(key);
             }
             return key.as(n);
         }
